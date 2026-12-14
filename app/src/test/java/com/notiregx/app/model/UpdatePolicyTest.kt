@@ -26,4 +26,9 @@ class UpdatePolicyTest {
         assertTrue(UpdatePolicy.shouldCheck(0, UpdatePolicy.CHECK_EVERY_MS))
         assertFalse(UpdatePolicy.shouldCheck(1_000, UpdatePolicy.CHECK_EVERY_MS))
     }
+
+    @Test fun checksWhenTheClockWentBack() {
+        assertTrue(UpdatePolicy.shouldCheck(10_000, 5_000))
+        assertFalse(UpdatePolicy.shouldCheck(10_000, 10_000))
+    }
 }

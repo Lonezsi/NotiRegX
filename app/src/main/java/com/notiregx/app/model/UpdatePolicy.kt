@@ -26,7 +26,9 @@ object UpdatePolicy {
     private fun parts(version: String): List<Int>? =
         version.trim().removePrefix("v").split(".").map { it.toIntOrNull() ?: return null }
 
-    fun shouldCheck(lastCheckMs: Long, nowMs: Long): Boolean = nowMs - lastCheckMs >= CHECK_EVERY_MS
+    /** True when the wait has passed, or the saved time is in the future (the clock was set back). */
+    fun shouldCheck(lastCheckMs: Long, nowMs: Long): Boolean =
+        nowMs < lastCheckMs || nowMs - lastCheckMs >= CHECK_EVERY_MS
 
     /** Reads GitHub's "latest release" answer; null if it has no [APK_NAME] asset. */
     fun parseRelease(json: String): Release? {
