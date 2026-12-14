@@ -27,6 +27,12 @@ class UpdatePolicyTest {
         assertFalse(UpdatePolicy.shouldCheck(1_000, UpdatePolicy.CHECK_EVERY_MS))
     }
 
+    @Test fun retriesSoonerAfterAFailure() {
+        assertFalse(UpdatePolicy.shouldCheck(0, UpdatePolicy.RETRY_AFTER_MS - 1, lastFailed = true))
+        assertTrue(UpdatePolicy.shouldCheck(0, UpdatePolicy.RETRY_AFTER_MS, lastFailed = true))
+        assertFalse(UpdatePolicy.shouldCheck(0, UpdatePolicy.RETRY_AFTER_MS, lastFailed = false))
+    }
+
     @Test fun checksWhenTheClockWentBack() {
         assertTrue(UpdatePolicy.shouldCheck(10_000, 5_000))
         assertFalse(UpdatePolicy.shouldCheck(10_000, 10_000))

@@ -46,18 +46,18 @@ class Updater(private val app: NotiRegXApp) {
     fun currentVersion(): String =
         app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "0"
 
-    /** [force] is the "Check now" button: ignores the switch, the 12-hour wait and metered networks. */
+    /** [force] is the "Check now" button: ignores the switch, the wait and metered networks. */
     suspend fun check(force: Boolean = false) {
         val now = System.currentTimeMillis()
         if (!force) {
-            if (!app.settings.autoUpdate.value || !UpdatePolicy.shouldCheck(_state.value.lastChecked, now)) return
+            if (!app.settings.autoUpdate.value || !UpdatePolicy.shouldCheck(_state.value.lastChecked, now, prefs.getBoolean(KEY_LAST_FAILED, false))) return
             if (isMetered()) return
         }
         if (!lock.tryLock()) return
         try {
             _state.value = _state.value.copy(busy = true, error = null)
             val error = withContext(Dispatchers.IO) { run() }
-            prefs.edit().putLong(KEY_LAST_CHECKED, now).apply()
+            prefs.edit().putLong(KEY_LAST_CHECKED, now).putBoolean(KEY_LAST_FAILED, error != null).apply()
             _state.value = _state.value.copy(busy = false, lastChecked = now, error = error)
         } finally {
             lock.unlock()
@@ -153,6 +153,7 @@ class Updater(private val app: NotiRegXApp) {
 
     private companion object {
         const val KEY_LAST_CHECKED = "last_checked"
+        const val KEY_LAST_FAILED = "last_failed"
         const val CHANNEL_ID = "updates"
         const val NOTIFICATION_ID = 4243
     }

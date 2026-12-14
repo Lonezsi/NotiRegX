@@ -10,6 +10,7 @@ object UpdatePolicy {
     const val RELEASES_URL = "https://api.github.com/repos/Lonezsi/NotiRegX/releases/latest"
     const val APK_NAME = "NotiRegX.apk"
     const val CHECK_EVERY_MS = 12 * 60 * 60_000L
+    const val RETRY_AFTER_MS = 30 * 60_000L
 
     /** True when release [tag] (like "v1.2.0") is a higher version than [current] (like "1.1.0"). */
     fun isNewer(tag: String, current: String): Boolean {
@@ -26,9 +27,9 @@ object UpdatePolicy {
     private fun parts(version: String): List<Int>? =
         version.trim().removePrefix("v").split(".").map { it.toIntOrNull() ?: return null }
 
-    /** True when the wait has passed, or the saved time is in the future (the clock was set back). */
-    fun shouldCheck(lastCheckMs: Long, nowMs: Long): Boolean =
-        nowMs < lastCheckMs || nowMs - lastCheckMs >= CHECK_EVERY_MS
+    /** True when the wait has passed (a short one after a failed check), or the saved time is in the future (the clock was set back). */
+    fun shouldCheck(lastCheckMs: Long, nowMs: Long, lastFailed: Boolean = false): Boolean =
+        nowMs < lastCheckMs || nowMs - lastCheckMs >= if (lastFailed) RETRY_AFTER_MS else CHECK_EVERY_MS
 
     /** Reads GitHub's "latest release" answer; null if it has no [APK_NAME] asset. */
     fun parseRelease(json: String): Release? {
