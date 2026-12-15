@@ -118,4 +118,31 @@ class PeopleTest {
         assertEquals("Mom said hi", PeopleBook.displayName("Family: Mom said hi"))
         assertEquals("Work chat: Anna", PeopleBook.displayName("Work chat: Anna"))
     }
+
+    @Test
+    fun tidyingUndoesWrongEditAndUnsendMarks() {
+        fun n(text: String, t: Long) = Notification(t, "com.facebook.orca", "Messenger", "Anna", text, postedAt = t)
+        val book = PeopleBook(
+            listOf(Person(id = "p", name = "Anna")),
+            listOf(
+                PersonEntry("p", n("ok", 4), editedFrom = "a vonat megint késik húsz percet, nem is értem"),
+                PersonEntry("p", n("aludj egy nagyot", 3), editedFrom = "aludj egy nagyor"),
+                PersonEntry("p", n("Reacted 😆 to your message: see you", 2), deleted = true),
+                PersonEntry("p", n("oops wrong chat", 1), deleted = true),
+            ),
+        )
+        assertEquals(2, book.tidyMarks())
+        val log = book.log.value.map { Triple(it.notification.text, it.deleted, it.editedFrom) }
+        assertEquals(
+            listOf(
+                Triple("ok", false, null),
+                Triple("a vonat megint késik húsz percet, nem is értem", true, null),
+                Triple("aludj egy nagyot", false, "aludj egy nagyor"), // a real edit stays
+                Triple("Reacted 😆 to your message: see you", false, null),
+                Triple("oops wrong chat", true, null), // a real unsend stays
+            ),
+            log,
+        )
+        assertEquals(0, book.tidyMarks())
+    }
 }

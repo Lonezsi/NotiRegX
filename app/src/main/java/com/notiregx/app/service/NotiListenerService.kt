@@ -51,7 +51,7 @@ class NotiListenerService : NotificationListenerService() {
     private val inShade = lru<Notification>(1000)
 
     /** Per-message decisions for chat apps' conversation notifications. */
-    private val conversations = ConversationTracker()
+    private val conversations by lazy { ConversationTracker(initial = app.loadConversations()) }
 
     private var scope: CoroutineScope? = null
     private var muter: ChannelMuter? = null
@@ -151,6 +151,8 @@ class NotiListenerService : NotificationListenerService() {
     private fun handleConversation(sbn: StatusBarNotification, ranking: Ranking?, messages: List<ChatMessage>) {
         val key = sbn.key
         val update = conversations.update(key, messages)
+        app.conversationJournal.log(key, sbn.packageName, sbn.postTime, messages, update)
+        app.conversationsChanged(conversations)
         val fresh = update.fresh
         // Messages that vanished from the middle of the conversation were unsent: keep and flag them.
         update.deleted.forEach { gone ->
@@ -232,8 +234,9 @@ class NotiListenerService : NotificationListenerService() {
      * Removals by the app itself or by NotiRegX say nothing about what the user wanted.
      */
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap?, reason: Int) {
-        // A conversation the user or the app cleared starts over; one we removed ourselves may come back with more.
-        if (reason != REASON_LISTENER_CANCEL) conversations.forget(sbn.key)
+        // Conversations are kept even when their notification goes: apps often post the same
+        // conversation again (with the old messages), and those shouldn't count as new or as
+        // unsent. Lining the lists up handles a conversation that really starts over.
         val n = inShade.remove(sbn.key) ?: return
         val outcome = when (reason) {
             REASON_CLICK -> Outcome.OPENED

@@ -108,6 +108,12 @@ class NotiRegXApp : Application() {
         interactions = InteractionLog(storage.loadInteractions())
         senderStats = SenderStats(storage.loadSenders())
         people = PeopleBook(storage.loadPeople(), storage.loadPeopleLog())
+        // Once: undo edit and unsend marks that versions before 1.2.0 got wrong.
+        val once = getSharedPreferences("migrations", MODE_PRIVATE)
+        if (!once.getBoolean("tidy_marks_1", false)) {
+            if (people.tidyMarks() > 0) storage.savePeopleLog(people.log.value)
+            once.edit().putBoolean("tidy_marks_1", true).apply()
+        }
         if (senderStats.senders.value.isEmpty()) {
             senderStats.backfill(ruleManager.recent.value.map { it.notification } + ruleManager.rules.value.flatMap { it.history })
         }
@@ -259,6 +265,23 @@ class NotiRegXApp : Application() {
     }
 
     /** Folder for people's contact photos. */
+    /** Raw conversation updates from chat apps, for looking into edits and unsends (see [com.notiregx.app.data.ConversationJournal]). */
+    val conversationJournal by lazy { com.notiregx.app.data.ConversationJournal(filesDir) }
+
+    fun loadConversations() = storage.loadConversations()
+
+    private val conversationsSaving = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Saves the listener's conversations a moment after they change (once per burst of posts). */
+    fun conversationsChanged(tracker: com.notiregx.app.model.ConversationTracker) {
+        if (!conversationsSaving.compareAndSet(false, true)) return
+        scope.launch {
+            delay(SAVE_DELAY_MS)
+            conversationsSaving.set(false)
+            storage.saveConversations(tracker.export())
+        }
+    }
+
     val photoDir: File get() = File(filesDir, "people").apply { mkdirs() }
 
     fun photoFile(personId: String) = File(photoDir, "$personId.jpg")

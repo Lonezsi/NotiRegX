@@ -73,6 +73,7 @@ class NotificationReader(private val context: Context) {
                 ),
                 // MessagingStyle marks the user's own messages with no sender.
                 fromMe = m.person == null,
+                time = m.timestamp.coerceAtLeast(0),
             )
         }
     }

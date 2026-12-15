@@ -6,6 +6,7 @@ import com.notiregx.app.model.Action
 import com.notiregx.app.model.Alias
 import com.notiregx.app.model.Bundle
 import com.notiregx.app.model.ChatScope
+import com.notiregx.app.model.ConversationTracker
 import com.notiregx.app.model.Person
 import com.notiregx.app.model.PersonEntry
 import com.notiregx.app.model.Interaction
@@ -35,6 +36,7 @@ class Storage(dir: File) {
     private val sendersFile = File(dir, "senders.json")
     private val peopleFile = File(dir, "people.json")
     private val peopleLogFile = File(dir, "people_log.json")
+    private val conversationsFile = File(dir, "conversations.json")
     private val writer = Executors.newSingleThreadExecutor()
 
     fun loadRules(): List<Rule> = read(rulesFile, "rules", ::ruleFromJson)
@@ -135,6 +137,28 @@ class Storage(dir: File) {
     fun savePeopleLog(entries: List<PersonEntry>) = write(peopleLogFile, "entries", entries.map {
         JSONObject().put("personId", it.personId).put("notification", notificationToJson(it.notification)).put("deleted", it.deleted)
             .put("editedFrom", it.editedFrom ?: JSONObject.NULL)
+    })
+
+    /** Chat conversations as last seen, message by message, with what was decided for each. */
+    fun loadConversations(): List<ConversationTracker.Saved> = read(conversationsFile, "conversations") { o ->
+        ConversationTracker.Saved(
+            o.getString("key"), o.optBoolean("restamps"),
+            o.getJSONArray("messages").objects().map { m ->
+                ConversationTracker.Known(
+                    m.getString("sender"), m.getString("text"), m.optBoolean("me"), m.optLong("time"),
+                    m.stringOrNull("action")?.let { runCatching { Action.valueOf(it) }.getOrNull() },
+                    m.optJSONObject("notification")?.let(::notificationFromJson),
+                )
+            },
+        )
+    }
+
+    fun saveConversations(saved: List<ConversationTracker.Saved>) = write(conversationsFile, "conversations", saved.map { c ->
+        JSONObject().put("key", c.key).put("restamps", c.restamps).put("messages", JSONArray(c.messages.map { m ->
+            JSONObject().put("sender", m.sender).put("text", m.text).put("me", m.fromMe).put("time", m.time)
+                .put("action", m.action?.name ?: JSONObject.NULL)
+                .put("notification", m.notification?.let(::notificationToJson) ?: JSONObject.NULL)
+        }))
     })
 
     private fun <T> read(file: File, key: String, parse: (JSONObject) -> T): List<T> {

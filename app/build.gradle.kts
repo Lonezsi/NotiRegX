@@ -12,17 +12,27 @@ android {
         applicationId = "com.notiregx.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.1.3"
+        versionCode = 7
+        versionName = "1.2.0"
+    }
+
+    signingConfigs {
+        // The NotiRegX key: the PC's debug keystore, so release APKs install over development builds
+        // (and vice versa) without losing data. CI points NOTIREGX_KEYSTORE at a copy of it; named
+        // explicitly because the Android plugin quietly makes a fresh debug key wherever it doesn't
+        // find one, and phones refuse an update signed with another key.
+        create("notiregx") {
+            storeFile = file(System.getenv("NOTIREGX_KEYSTORE") ?: "${System.getProperty("user.home")}/.android/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Signed with the local debug key so release APKs install over development builds
-            // (and vice versa) without losing data. Swap in a dedicated keystore before publishing
-            // to an app store.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("notiregx")
         }
     }
     compileOptions {

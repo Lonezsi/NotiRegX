@@ -31,6 +31,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+          # Keeps downloaded dependencies between runs; Maven Central turns busy CI away (HTTP 429).
+          cache: gradle
 
       - name: Signing key
         env:
@@ -40,13 +42,21 @@ jobs:
             echo "::error::The SIGNING_KEYSTORE secret is missing; see the comment at the top of this file."
             exit 1
           fi
-          mkdir -p ~/.android
-          echo "$KEYSTORE" | base64 -d > ~/.android/debug.keystore
+          keystore="$RUNNER_TEMP/notiregx.keystore"
+          echo "$KEYSTORE" | base64 -d > "$keystore"
+          # Fail here, clearly, if the secret isn't the NotiRegX key.
+          got=$(keytool -list -v -keystore "$keystore" -storepass android -alias androiddebugkey | grep -m1 'SHA256:' | awk '{print $2}' | tr -d ':' | tr 'A-F' 'a-f')
+          if [ "$got" != "$SIGNER_SHA256" ]; then
+            echo "::error::SIGNING_KEYSTORE holds a key with SHA-256 ${got:-none}, not the NotiRegX key."
+            exit 1
+          fi
+          echo "NOTIREGX_KEYSTORE=$keystore" >> "$GITHUB_ENV"
 
       - name: Test and build
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon testDebugUnitTest assembleRelease
+          # One retry: a 429 from Maven Central is usually gone a minute later.
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease || { sleep 60; ./gradlew --no-daemon testDebugUnitTest assembleRelease; }
 
       - name: Check the signature
         run: |

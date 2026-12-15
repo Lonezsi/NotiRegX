@@ -167,6 +167,36 @@ class PeopleBook(initialPeople: List<Person> = emptyList(), initialLog: List<Per
         }
     }
 
+    /**
+     * Undoes marks earlier versions got wrong: a reaction taken back or a line with no text marked
+     * "unsent", and an "edit" whose new text reads like another message (which was really the old
+     * message unsent and a new one sent). Returns how many entries changed.
+     */
+    fun tidyMarks(): Int {
+        var changed = 0
+        _log.update { log ->
+            log.flatMap { e ->
+                val text = e.notification.text
+                when {
+                    e.deleted && (ConversationTracker.isReaction(text) || ConversationTracker.isPlaceholder(text)) -> {
+                        changed++
+                        listOf(e.copy(deleted = false))
+                    }
+                    e.editedFrom != null && !ConversationTracker.looksEdited(e.editedFrom, text) -> {
+                        changed++
+                        // newest first: the new message, then the old one, unsent
+                        listOf(
+                            e.copy(editedFrom = null),
+                            e.copy(notification = e.notification.copy(text = e.editedFrom), editedFrom = null, deleted = true),
+                        )
+                    }
+                    else -> listOf(e)
+                }
+            }
+        }
+        return changed
+    }
+
     fun clearLog(id: String) = _log.update { log -> log.filter { it.personId != id } }
 
     private fun Person.withoutAliases(taken: List<Alias>): Person {
