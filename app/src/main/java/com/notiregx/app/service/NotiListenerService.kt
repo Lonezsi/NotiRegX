@@ -88,6 +88,12 @@ class NotiListenerService : NotificationListenerService() {
         }
     }
 
+    /** `adb shell dumpsys activity service com.notiregx.app/.service.NotiListenerService journal` prints the journal. */
+    public override fun dump(fd: java.io.FileDescriptor?, writer: java.io.PrintWriter, args: Array<out String>?) {
+        if (args?.contains("journal") == true) com.notiregx.app.data.ConversationJournal(filesDir).dumpTo(writer)
+        else super.dump(fd, writer, args)
+    }
+
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
         app.listenerConnected.value = false

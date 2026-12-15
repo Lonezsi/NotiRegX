@@ -59,6 +59,15 @@ To see vibrations that come with no notification, grant one extra permission onc
 adb shell pm grant com.notiregx.app android.permission.DUMP
 ```
 
+### Reading the conversation journal
+
+NotiRegX keeps a journal of the chat notifications it saw and what it made of them (new, edited, unsent). It
+stays on the phone, and only adb can read it:
+
+```bash
+adb shell dumpsys activity service com.notiregx.app/.service.NotiListenerService journal > conversations.jsonl
+```
+
 ## Build from source
 
 Requires JDK 17+ and the Android SDK (platform 36).

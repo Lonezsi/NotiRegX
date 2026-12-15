@@ -18,9 +18,20 @@ import java.io.File
  *    "fresh":["<text>"],"edited":[["<before>","<after>"]],"unsent":["<text>"]}
  *
  * The file keeps roughly the last [MAX_BYTES]; the older half moves to conversations.old.jsonl.
+ * From a computer: adb shell dumpsys activity service com.notiregx.app/.service.NotiListenerService journal
  */
 class ConversationJournal(private val dir: File) {
     private val file get() = File(dir, "conversations.jsonl")
+    private val oldFile get() = File(dir, "conversations.old.jsonl")
+
+    /** Writes conversations.old.jsonl (if present), then conversations.jsonl, as they are on disk. */
+    @Synchronized
+    fun dumpTo(out: java.io.Writer) {
+        for (f in listOf(oldFile, file)) {
+            if (f.exists()) f.bufferedReader().use { it.copyTo(out) }
+        }
+        out.flush()
+    }
 
     @Synchronized
     fun log(key: String, packageName: String, postedAt: Long, messages: List<ChatMessage>, update: ConversationTracker.Update) {
@@ -39,7 +50,7 @@ class ConversationJournal(private val dir: File) {
             .put("unsent", JSONArray(update.deleted.map { it.text }))
         try {
             val f = file
-            if (f.length() > MAX_BYTES) f.renameTo(File(dir, "conversations.old.jsonl"))
+            if (f.length() > MAX_BYTES) f.renameTo(oldFile)
             f.appendText(line.toString() + "\n")
         } catch (e: java.io.IOException) {
             // A journal that can't be written isn't worth breaking filtering over.
