@@ -68,6 +68,14 @@ stays on the phone, and only adb can read it:
 adb shell dumpsys activity service com.notiregx.app/.service.NotiListenerService journal > conversations.jsonl
 ```
 
+To check it, replay it through the same tracker the app uses:
+
+```bash
+./gradlew testDebugUnitTest --tests '*JournalReplayTest*' -Pjournal=/full/path/to/conversations.jsonl
+```
+
+This writes `app/build/journal-report.txt`, listing suspicious lines by their line number in the jsonl: an unsent message that comes back, an edit whose two texts barely overlap, a "new" message already seen in that chat, a reaction or empty line marked unsent or edited, and any line where the tracker decides differently than the phone did. Without `-Pjournal` the replay is skipped.
+
 ## Build from source
 
 Requires JDK 17+ and the Android SDK (platform 36).

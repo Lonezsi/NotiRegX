@@ -69,3 +69,14 @@ dependencies {
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
+
+// ./gradlew testDebugUnitTest --tests '*JournalReplayTest*' -Pjournal=<absolute path to conversations.jsonl>
+// replays a journal from the phone and writes app/build/journal-report.txt (see README).
+tasks.withType<Test>().configureEach {
+    val journal = project.findProperty("journal")?.toString()
+    if (journal != null) {
+        systemProperty("journal", file(journal).absolutePath)
+        systemProperty("journal.report", layout.buildDirectory.file("journal-report.txt").get().asFile.absolutePath)
+        outputs.upToDateWhen { false } // the same path can hold a newer journal
+    }
+}
