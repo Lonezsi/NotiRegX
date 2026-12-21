@@ -90,7 +90,7 @@ object PeoplePattern {
     fun build(names: Collection<String>): String =
         if (names.isEmpty()) "" else "^(?:" + names.sorted().joinToString("|") { Rule.escape(it) } + ")$"
 
-    /** The names in a pattern made by [build], or null if it's some other pattern. */
+    /** The names in a pattern made by [build], or null if it's some other pattern or lists no names. */
     fun parse(regex: String): Set<String>? {
         if (!regex.startsWith("^(?:") || !regex.endsWith(")$")) return null
         val body = regex.removePrefix("^(?:").removeSuffix(")$")
@@ -100,7 +100,10 @@ object PeoplePattern {
         while (i < body.length) {
             val c = body[i]
             when {
-                c == '\\' && i + 1 < body.length -> { current.append(body[i + 1]); i++ }
+                c == '\\' -> {
+                    if (i + 1 >= body.length || body[i + 1] !in ESCAPED) return null // \s, \d...: a real regex
+                    current.append(body[i + 1]); i++
+                }
                 c == '|' -> { names += current.toString(); current.clear() }
                 c in "^$.?*+()[]{}" -> return null // not a plain list of names
                 else -> current.append(c)
@@ -108,6 +111,9 @@ object PeoplePattern {
             i++
         }
         names += current.toString()
-        return names.filter { it.isNotEmpty() }.toSet()
+        return names.filter { it.isNotEmpty() }.toSet().ifEmpty { null }
     }
+
+    /** The characters [Rule.escape] escapes (keep in step with Rule.special). */
+    private const val ESCAPED = "\\^$.|?*+()[]{}"
 }

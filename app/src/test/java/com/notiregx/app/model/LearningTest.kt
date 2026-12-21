@@ -119,6 +119,40 @@ class LearningTest {
     }
 
     @Test
+    fun peoplePatternRejectsRealRegexes() {
+        assertNull(PeoplePattern.parse("^(?:\\s)$"))
+        assertNull(PeoplePattern.parse("^(?:\\d|x)$"))
+        assertNull(PeoplePattern.parse("^(?:)$"))
+        assertNull(PeoplePattern.parse("^(?:|)$"))
+        assertNull(PeoplePattern.parse("^(?:a\\)$"))
+
+        val names = setOf("a.b", "back\\slash")
+        val regex = PeoplePattern.build(names)
+        assertEquals(names, PeoplePattern.parse(regex))
+        val rule = Rule(name = "p", regex = regex, field = MatchField.TITLE)
+        assertTrue(rule.matches(n("a.b")))
+        assertFalse(rule.matches(n("axb")))
+    }
+
+    @Test
+    fun peoplePatternRandomNames() {
+        val rnd = kotlin.random.Random(7)
+        val alphabet = "ab .\\^$|?*+()[]{}é"
+        fun name() = (1..rnd.nextInt(1, 7)).map { alphabet[rnd.nextInt(alphabet.length)] }.joinToString("")
+        repeat(300) {
+            val names = (1..rnd.nextInt(1, 5)).map { name() }.toSet()
+            val regex = PeoplePattern.build(names)
+            assertEquals(names, PeoplePattern.parse(regex))
+            val rule = Rule(name = "p", regex = regex, field = MatchField.TITLE)
+            names.forEach { assertTrue(rule.matches(n(it))) }
+
+            val c = "sdwbSDWBnt0QEkpz"[rnd.nextInt(16)]
+            val bad = "^(?:" + Rule.escape(name()) + "\\" + c + Rule.escape(name()) + ")$"
+            assertNull(PeoplePattern.parse(bad))
+        }
+    }
+
+    @Test
     fun totalCaughtKeepsCountingPastTheHistoryLimit() {
         val m = RuleManager(listOf(Rule(id = "h", name = "hide")))
         repeat(5) { m.process(n("x$it"), maxSaved = 2) }
