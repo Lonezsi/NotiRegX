@@ -163,14 +163,32 @@ class Storage(dir: File) {
 
     private fun <T> read(file: File, key: String, parse: (JSONObject) -> T): List<T> {
         if (!file.exists()) return emptyList()
-        return try {
-            val root = JSONObject(String(AtomicFile(file).readFully(), Charsets.UTF_8))
-            root.getJSONArray(key).objects().map(parse)
+        val array = try {
+            JSONObject(String(AtomicFile(file).readFully(), Charsets.UTF_8)).getJSONArray(key)
         } catch (e: Exception) {
             Log.e(TAG, "Could not read ${file.name}; keeping a copy and starting empty", e)
-            file.copyTo(File(file.path + ".corrupt"), overwrite = true)
-            emptyList()
+            keepCopy(file)
+            return emptyList()
         }
+        var skipped = 0
+        val items = (0 until array.length()).mapNotNull { i ->
+            try {
+                parse(array.getJSONObject(i))
+            } catch (e: Exception) {
+                skipped++
+                Log.w(TAG, "Skipping record $i in ${file.name}", e)
+                null
+            }
+        }
+        if (skipped > 0) {
+            Log.w(TAG, "Skipped $skipped of ${array.length()} records in ${file.name}; kept a copy")
+            keepCopy(file)
+        }
+        return items
+    }
+
+    private fun keepCopy(file: File) {
+        runCatching { file.copyTo(File(file.path + ".corrupt"), overwrite = true) }
     }
 
     private fun write(file: File, key: String, items: List<JSONObject>) = writer.execute {
