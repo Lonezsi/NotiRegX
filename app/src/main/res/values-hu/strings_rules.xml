@@ -9,6 +9,7 @@
     <string name="editor_name">Név</string>
     <string name="editor_regex">Regex</string>
     <string name="editor_regex_hint">Ha üres, mindenre illeszkedik. Kezdd (?i)-vel, ha nem számít a kis- és nagybetű.</string>
+    <string name="editor_regex_invalid">Hibás minta a(z) %1$d. karakternél: %2$s</string>
     <string name="editor_edit_senders">Küldők szerkesztése</string>
     <string name="editor_pick_senders">Küldők kiválasztása…</string>
     <string name="editor_search_in">Keresés itt</string>

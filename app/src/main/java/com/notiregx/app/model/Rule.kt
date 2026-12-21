@@ -5,6 +5,9 @@ import java.util.UUID
 /** Which chats a rule applies to. Notifications that aren't chat messages count as direct. */
 enum class ChatScope { ANY, DIRECT, GROUP }
 
+/** Why a pattern doesn't compile: where, and the JVM's description. */
+data class RegexError(val index: Int, val description: String)
+
 data class Rule(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
@@ -92,12 +95,14 @@ data class Rule(
                 null
             }
 
-        fun regexError(pattern: String): String? =
+        fun regexError(pattern: String): RegexError? =
             try {
                 Regex(pattern)
                 null
+            } catch (e: java.util.regex.PatternSyntaxException) {
+                RegexError(e.index.coerceIn(0, pattern.length), e.description ?: "Invalid regex")
             } catch (e: IllegalArgumentException) {
-                e.message?.lineSequence()?.firstOrNull() ?: "Invalid regex"
+                RegexError(0, e.message?.lineSequence()?.firstOrNull() ?: "Invalid regex")
             }
 
         private val special = Regex("""[\\^$.|?*+()\[\]{}]""")

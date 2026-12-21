@@ -9,6 +9,7 @@
     <string name="editor_name">Nombre</string>
     <string name="editor_regex">Regex</string>
     <string name="editor_regex_hint">Si está vacía, coincide con todo. Empieza con (?i) para no distinguir mayúsculas.</string>
+    <string name="editor_regex_invalid">Patrón no válido en el carácter %1$d: %2$s</string>
     <string name="editor_edit_senders">Editar remitentes</string>
     <string name="editor_pick_senders">Elegir remitentes…</string>
     <string name="editor_search_in">Buscar en</string>

@@ -10,6 +10,7 @@
     <string name="editor_name">Name</string>
     <string name="editor_regex">Regex</string>
     <string name="editor_regex_hint">Empty matches everything. Start with (?i) to ignore case.</string>
+    <string name="editor_regex_invalid">Invalid pattern at character %1$d: %2$s</string>
     <string name="editor_edit_senders">Edit senders</string>
     <string name="editor_pick_senders">Pick senders…</string>
     <string name="editor_search_in">Search in</string>

@@ -9,6 +9,7 @@
     <string name="editor_name">Name</string>
     <string name="editor_regex">Regex</string>
     <string name="editor_regex_hint">Leer passt auf alles. Beginne mit (?i), um Groß- und Kleinschreibung zu ignorieren.</string>
+    <string name="editor_regex_invalid">Ungültiges Muster bei Zeichen %1$d: %2$s</string>
     <string name="editor_edit_senders">Absender bearbeiten</string>
     <string name="editor_pick_senders">Absender auswählen…</string>
     <string name="editor_search_in">Suchen in</string>

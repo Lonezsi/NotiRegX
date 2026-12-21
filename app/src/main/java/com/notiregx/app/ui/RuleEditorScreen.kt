@@ -155,7 +155,10 @@ fun RuleEditorScreen(
                 label = { Text(stringResource(R.string.editor_regex)) },
                 isError = regexError != null,
                 supportingText = {
-                    Text(regexError ?: stringResource(R.string.editor_regex_hint))
+                    Text(
+                        regexError?.let { stringResource(R.string.editor_regex_invalid, it.index, it.description) }
+                            ?: stringResource(R.string.editor_regex_hint),
+                    )
                 },
                 textStyle = TextStyle(fontFamily = FontFamily.Monospace),
                 singleLine = true,
