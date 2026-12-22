@@ -113,6 +113,28 @@ class LearningTest {
     }
 
     @Test
+    fun futureStampedNotificationKeepsPastDaysAndLastSeen() {
+        val stats = SenderStats()
+        val now = 11 * day
+        stats.record(n("Mom", pkg = "chat", time = 10 * day), utc, now)
+        stats.record(n("Mom", pkg = "chat", time = 400 * day), utc, now)
+        val mom = stats.senders.value.values.single()
+        assertEquals(2L, mom.total)
+        assertEquals(1, mom.days[10])
+        assertTrue(mom.lastSeen <= now)
+    }
+
+    @Test
+    fun backfillClampsFutureStampsToo() {
+        val stats = SenderStats()
+        val now = 11 * day
+        stats.backfill(listOf(n("Mom", pkg = "chat", time = 10 * day), n("Mom", pkg = "chat", time = 400 * day)), utc, now)
+        val mom = stats.senders.value.values.single()
+        assertEquals(1, mom.days[10])
+        assertTrue(mom.lastSeen <= now)
+    }
+
+    @Test
     fun backfillCountsEachNotificationOnce() {
         val mom = n("Mom", pkg = "chat", time = day)
         val stats = SenderStats()

@@ -40,17 +40,18 @@ class SenderStats(initial: List<SenderCount> = emptyList()) {
     private val _senders = MutableStateFlow(initial.associateBy { it.key })
     val senders: StateFlow<Map<String, SenderCount>> = _senders.asStateFlow()
 
-    fun record(n: Notification, zone: TimeZone = TimeZone.getDefault()) {
+    fun record(n: Notification, zone: TimeZone = TimeZone.getDefault(), now: Long = System.currentTimeMillis()) {
         val sender = n.title.trim()
         if (sender.isEmpty()) return
-        val day = dayOf(n.postedAt, zone)
+        val at = minOf(n.postedAt, now) // a future stamp (wrong clock) must not move the window or lastSeen
+        val day = dayOf(at, zone)
         _senders.update { all ->
             val key = SenderCount.keyOf(n.packageName, sender)
             val old = all[key]
             val days = (old?.days.orEmpty() + (day to (old?.days?.get(day) ?: 0) + 1)).filterKeys { it > day - KEEP_DAYS }
             val week = weekOf(day)
             val weeks = (old?.weeks.orEmpty() + (week to (old?.weeks?.get(week) ?: 0) + 1)).filterKeys { it > week - KEEP_WEEKS }
-            val updated = SenderCount(n.packageName, n.appName, sender, (old?.total ?: 0) + 1, days, maxOf(old?.lastSeen ?: 0, n.postedAt), weeks)
+            val updated = SenderCount(n.packageName, n.appName, sender, (old?.total ?: 0) + 1, days, maxOf(old?.lastSeen ?: 0, at), weeks)
             val next = all + (key to updated)
             if (next.size <= MAX_SENDERS) next
             else next.values.sortedByDescending { it.lastSeen }.take(MAX_SENDERS).associateBy { it.key }
@@ -60,8 +61,8 @@ class SenderStats(initial: List<SenderCount> = emptyList()) {
     fun clear() = _senders.update { emptyMap() }
 
     /** Seeds the counts from notifications seen before counting started (each counted once). */
-    fun backfill(notifications: List<Notification>, zone: TimeZone = TimeZone.getDefault()) =
-        notifications.distinctBy { it.id }.sortedBy { it.postedAt }.forEach { record(it, zone) }
+    fun backfill(notifications: List<Notification>, zone: TimeZone = TimeZone.getDefault(), now: Long = System.currentTimeMillis()) =
+        notifications.distinctBy { it.id }.sortedBy { it.postedAt }.forEach { record(it, zone, now) }
 
     companion object {
         const val KEEP_DAYS = 90
