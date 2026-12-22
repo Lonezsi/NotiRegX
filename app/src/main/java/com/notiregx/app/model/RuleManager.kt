@@ -162,7 +162,7 @@ class RuleManager(
 
     /**
      * Notes [n]'s arrival for every burst rule it otherwise matches, and returns how many such
-     * arrivals each has seen from this app within its window (this one included).
+     * arrivals each has seen from this app within the window ending at its postedAt (this one included).
      */
     private fun recordArrivals(rules: List<Rule>, n: Notification): (Rule) -> Int {
         val counts = HashMap<String, Int>()
@@ -172,7 +172,7 @@ class RuleManager(
                 if (!rule.matches(n)) continue
                 val times = arrivals.getOrPut(rule.id + "|" + n.packageName) { ArrayDeque() }
                 times.addLast(n.postedAt)
-                while (times.isNotEmpty() && times.first() <= n.postedAt - burst.windowMs) times.removeFirst()
+                times.removeAll { it <= n.postedAt - burst.windowMs || it > n.postedAt }
                 counts[rule.id] = times.size
             }
         }

@@ -84,6 +84,15 @@ class TimingTest {
     }
 
     @Test
+    fun burstRuleIgnoresNewerArrivalsForALateMessage() {
+        val m = RuleManager(listOf(Rule(id = "b", name = "burst", type = RuleType.BUNDLE, burst = Burst(count = 2, windowMinutes = 1))))
+        val actions = listOf(1_000_000L, 1_001_000L, 1_002_000L).map { m.process(n("msg $it", it), maxSaved = 10).action }
+        assertEquals(listOf(Action.PASS, Action.PASS, Action.BUNDLE), actions)
+        // A late message stamped well before them is alone in its own window.
+        assertEquals(Action.PASS, m.process(n("late", 500_000L), maxSaved = 10).action)
+    }
+
+    @Test
     fun hitsAreCountedForEveryFinalMatchIncludingAllow() {
         val m = RuleManager(listOf(Rule(id = "a", name = "allow", type = RuleType.ALLOW)))
         m.process(n("x", 5_000L), maxSaved = 10)
