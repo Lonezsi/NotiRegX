@@ -52,9 +52,10 @@ data class AdviceRest(
 ) {
     data class AppRest(val times: Int, val until: Long)
 
+    /** A rest ending further away than the longest one came from a wrong clock, so it counts as over. */
     fun allows(advice: RuleAdvice, now: Long): Boolean {
         val rest = apps[advice.packageName]
-        if (rest != null && now < rest.until) return false
+        if (rest != null && now < rest.until && rest.until - now <= MAX_DAYS * DAY_MS) return false
         val before = declined[advice.key] ?: return true
         return advice.dismissed >= before * 2
     }

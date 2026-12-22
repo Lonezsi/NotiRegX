@@ -81,6 +81,20 @@ class LearningTest {
     }
 
     @Test
+    fun notNowFromAClockFarAheadEndsWhenTheClockIsCorrected() {
+        val six = (1..6).map { swiped("Promo $it") }
+        val a = DismissalAdvisor.advise(six, emptyList(), now = 0).first()
+        val rest = AdviceRest().notNow(a, now = 400 * day)
+        // twice the swipes, so only the app rest could hold it back
+        val stronger = a.copy(dismissed = a.dismissed * 2)
+        assertTrue(rest.allows(stronger, now = 10 * day))
+        // a real rest still holds, up to its full 60 days
+        val sixty = AdviceRest(apps = mapOf(a.packageName to AdviceRest.AppRest(5, 10 * day + AdviceRest.MAX_DAYS * day)))
+        assertFalse(sixty.allows(stronger, now = 10 * day))
+        assertFalse(rest.allows(stronger, now = 400 * day))
+    }
+
+    @Test
     fun countsSendersPerDayAndOverall() {
         val stats = SenderStats()
         stats.record(n("Mom", pkg = "chat", time = 10 * day), utc)
