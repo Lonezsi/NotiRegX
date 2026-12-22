@@ -95,6 +95,10 @@
     <string name="update_status">Version %1$s · geprüft: %2$s</string>
     <string name="update_never">nie</string>
     <string name="update_error">Update-Problem: %1$s</string>
+    <string name="update_error_network">keine Verbindung</string>
+    <string name="update_error_answer">GitHub hat eine unlesbare Antwort geschickt</string>
+    <string name="update_error_server">GitHub antwortet mit Fehler %1$d</string>
+    <string name="update_error_other">etwas ist schiefgelaufen</string>
     <string name="update_check_now">Jetzt prüfen</string>
     <string name="update_checking">Prüfe…</string>
     <string name="settings_perm_install_updates">Updates installieren</string>

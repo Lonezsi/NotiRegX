@@ -33,6 +33,19 @@ data class UpdateState(
     val error: String? = null,
 )
 
+class HttpStatusException(val code: Int) : IOException("HTTP $code")
+
+enum class UpdateErrorKind { NETWORK, ANSWER, SERVER, OTHER }
+
+data class UpdateError(val kind: UpdateErrorKind, val code: Int? = null)
+
+internal fun classifyUpdateError(e: Throwable): UpdateError = when (e) {
+    is HttpStatusException -> UpdateError(UpdateErrorKind.SERVER, e.code)
+    is IOException -> UpdateError(UpdateErrorKind.NETWORK)
+    is JSONException -> UpdateError(UpdateErrorKind.ANSWER)
+    else -> UpdateError(UpdateErrorKind.OTHER)
+}
+
 /**
  * Looks for a newer release on GitHub, downloads its APK and installs it over this app with
  * PackageInstaller. Android refuses an APK signed with a different key, so only our own builds go in.
@@ -89,12 +102,15 @@ class Updater(private val app: NotiRegXApp) {
                 null
             }
         }
-    } catch (e: IOException) {
-        e.message ?: "network error"
-    } catch (e: JSONException) {
-        e.message ?: "bad answer"
     } catch (e: Exception) {
-        e.message ?: e.javaClass.simpleName
+        text(classifyUpdateError(e))
+    }
+
+    private fun text(err: UpdateError): String = when (err.kind) {
+        UpdateErrorKind.NETWORK -> app.getString(R.string.update_error_network)
+        UpdateErrorKind.ANSWER -> app.getString(R.string.update_error_answer)
+        UpdateErrorKind.SERVER -> app.getString(R.string.update_error_server, err.code ?: 0)
+        UpdateErrorKind.OTHER -> app.getString(R.string.update_error_other)
     }
 
     private fun fetch(url: String) = (URL(url).openConnection() as HttpURLConnection).run {
@@ -102,7 +118,7 @@ class Updater(private val app: NotiRegXApp) {
         readTimeout = 30_000
         setRequestProperty("User-Agent", "NotiRegX")
         setRequestProperty("Accept", "application/vnd.github+json")
-        if (responseCode != 200) throw IOException("HTTP $responseCode")
+        if (responseCode != 200) throw HttpStatusException(responseCode)
         inputStream
     }
 

@@ -95,6 +95,10 @@
     <string name="update_status">Verzió: %1$s · ellenőrizve: %2$s</string>
     <string name="update_never">soha</string>
     <string name="update_error">Frissítési hiba: %1$s</string>
+    <string name="update_error_network">nincs kapcsolat</string>
+    <string name="update_error_answer">a GitHub olvashatatlan választ adott</string>
+    <string name="update_error_server">a GitHub %1$d hibakóddal válaszolt</string>
+    <string name="update_error_other">valami elromlott</string>
     <string name="update_check_now">Ellenőrzés most</string>
     <string name="update_checking">Ellenőrzés…</string>
     <string name="settings_perm_install_updates">Frissítések telepítése</string>

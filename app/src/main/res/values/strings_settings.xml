@@ -105,6 +105,10 @@
     <string name="update_status">Version %1$s · checked %2$s</string>
     <string name="update_never">never</string>
     <string name="update_error">Update problem: %1$s</string>
+    <string name="update_error_network">no connection</string>
+    <string name="update_error_answer">GitHub sent an unreadable answer</string>
+    <string name="update_error_server">GitHub answered with error %1$d</string>
+    <string name="update_error_other">something went wrong</string>
     <string name="update_check_now">Check now</string>
     <string name="update_checking">Checking…</string>
     <string name="settings_perm_install_updates">Install updates</string>
