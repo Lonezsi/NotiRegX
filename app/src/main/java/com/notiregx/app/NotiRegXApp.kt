@@ -124,7 +124,7 @@ class NotiRegXApp : Application() {
         companionLinked.value = settings.isCompanionLinked()
         watchdog = Watchdog(this)
         watchdog.schedule()
-        updater = com.notiregx.app.service.Updater(this)
+        updater = com.notiregx.app.service.Updater(this, autoUpdate = { settings.autoUpdate.value })
         scheduleRecap()
 
         scope.launch { ruleManager.rules.drop(1).collect { storage.saveRules(it) } }

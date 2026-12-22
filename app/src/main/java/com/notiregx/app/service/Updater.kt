@@ -23,6 +23,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONException
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -46,11 +47,24 @@ internal fun classifyUpdateError(e: Throwable): UpdateError = when (e) {
     else -> UpdateError(UpdateErrorKind.OTHER)
 }
 
+private fun httpGet(url: String): InputStream = (URL(url).openConnection() as HttpURLConnection).run {
+    connectTimeout = 15_000
+    readTimeout = 30_000
+    setRequestProperty("User-Agent", "NotiRegX")
+    setRequestProperty("Accept", "application/vnd.github+json")
+    if (responseCode != 200) throw HttpStatusException(responseCode)
+    inputStream
+}
+
 /**
  * Looks for a newer release on GitHub, downloads its APK and installs it over this app with
  * PackageInstaller. Android refuses an APK signed with a different key, so only our own builds go in.
  */
-class Updater(private val app: NotiRegXApp) {
+class Updater(
+    private val app: Context,
+    private val autoUpdate: () -> Boolean,
+    private val fetch: (String) -> InputStream = ::httpGet,
+) {
     private val prefs = app.getSharedPreferences("updates", Context.MODE_PRIVATE)
     private val lock = Mutex()
     private val _state = MutableStateFlow(UpdateState(lastChecked = prefs.getLong(KEY_LAST_CHECKED, 0)))
@@ -63,7 +77,7 @@ class Updater(private val app: NotiRegXApp) {
     suspend fun check(force: Boolean = false) {
         val now = System.currentTimeMillis()
         if (!force) {
-            if (!app.settings.autoUpdate.value || !UpdatePolicy.shouldCheck(_state.value.lastChecked, now, prefs.getBoolean(KEY_LAST_FAILED, false))) return
+            if (!autoUpdate() || !UpdatePolicy.shouldCheck(_state.value.lastChecked, now, prefs.getBoolean(KEY_LAST_FAILED, false))) return
             if (isMetered()) return
         }
         if (!lock.tryLock()) return
@@ -93,10 +107,10 @@ class Updater(private val app: NotiRegXApp) {
         if (release == null) null
         else {
             _state.value = _state.value.copy(latest = release.version)
-            if (!UpdatePolicy.isNewer(release.version, currentVersion())) null
+            if (!UpdatePolicy.isNewer(release.version, currentVersion())) { apkFile().delete(); null }
             else if (!app.packageManager.canRequestPackageInstalls()) app.getString(R.string.update_needs_permission)
             else {
-                val file = File(app.cacheDir, "update.apk")
+                val file = apkFile()
                 fetch(release.apkUrl).use { input -> file.outputStream().use { input.copyTo(it) } }
                 install(file)
                 null
@@ -113,14 +127,7 @@ class Updater(private val app: NotiRegXApp) {
         UpdateErrorKind.OTHER -> app.getString(R.string.update_error_other)
     }
 
-    private fun fetch(url: String) = (URL(url).openConnection() as HttpURLConnection).run {
-        connectTimeout = 15_000
-        readTimeout = 30_000
-        setRequestProperty("User-Agent", "NotiRegX")
-        setRequestProperty("Accept", "application/vnd.github+json")
-        if (responseCode != 200) throw HttpStatusException(responseCode)
-        inputStream
-    }
+    private fun apkFile() = File(app.cacheDir, APK_FILE)
 
     private fun install(apk: File) {
         val installer = app.packageManager.packageInstaller
@@ -142,6 +149,7 @@ class Updater(private val app: NotiRegXApp) {
     }
 
     internal fun fail(message: String?) {
+        apkFile().delete()
         _state.value = _state.value.copy(error = message ?: "install failed")
     }
 
@@ -168,6 +176,7 @@ class Updater(private val app: NotiRegXApp) {
     }
 
     private companion object {
+        const val APK_FILE = "update.apk"
         const val KEY_LAST_CHECKED = "last_checked"
         const val KEY_LAST_FAILED = "last_failed"
         const val CHANNEL_ID = "updates"
