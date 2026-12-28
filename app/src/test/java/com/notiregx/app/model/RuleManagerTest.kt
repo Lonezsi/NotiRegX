@@ -28,6 +28,45 @@ class RuleManagerTest {
     )
 
     @Test
+    fun importKeepsRulesThatDifferOnlyInConditions() {
+        val base = Rule(name = "Mute Slack", regex = "x")
+        val variants = listOf(
+            base,
+            base.copy(schedule = Schedule(days = setOf(2, 3, 4, 5, 6))),
+            base.copy(schedule = Schedule(days = setOf(1, 7))),
+            base.copy(personId = "p1"),
+            base.copy(chatScope = ChatScope.GROUP),
+            base.copy(burst = Burst()),
+            base.copy(deliveryTimes = listOf(8 * 60)),
+            base.copy(debuzz = true),
+        )
+        val m = RuleManager()
+        assertEquals(variants.size, m.import(variants))
+        assertEquals(variants.size, m.rules.value.size)
+    }
+
+    @Test
+    fun importSkipsAnExactCopyAlreadyPresent() {
+        val x = Rule(name = "n", regex = "x", schedule = Schedule(), burst = Burst())
+        val m = RuleManager(listOf(x))
+        assertEquals(0, m.import(listOf(x.copy(id = "other", hits = listOf(1L), totalCaught = 3))))
+        assertEquals(1, m.rules.value.size)
+    }
+
+    @Test
+    fun testerSampleFillsGroupAndPerson() {
+        val g = Rule(name = "g", regex = "Family", field = MatchField.GROUP)
+        assertTrue(g.matches(g.sample("Family", "com.chat", 0)))
+        val p = Rule(name = "p", regex = "hi", personId = "p1")
+        assertTrue(p.matches(p.sample("hi", "com.chat", 0)))
+        val grp = Rule(name = "grp", regex = "hi", chatScope = ChatScope.GROUP)
+        assertTrue(grp.matches(grp.sample("hi", "com.chat", 0)))
+        val dm = Rule(name = "dm", regex = "hi", chatScope = ChatScope.DIRECT)
+        assertTrue(dm.matches(dm.sample("hi", "com.chat", 0)))
+        assertNull(dm.sample("hi", "com.chat", 0).group)
+    }
+
+    @Test
     fun noRulesPassesThrough() {
         val d = RuleManager.decide(emptyList(), notif("hi"))
         assertEquals(Action.PASS, d.action)

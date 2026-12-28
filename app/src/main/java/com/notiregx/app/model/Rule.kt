@@ -61,6 +61,20 @@ data class Rule(
         return re.containsMatchIn(field.of(n)) != invert
     }
 
+    /** What the editor's "try it" box tests: [text] in this rule's field, from its person, in a chat its scope allows. */
+    fun sample(text: String, packageName: String, now: Long) = Notification(
+        id = 0, packageName = packageName, appName = "",
+        title = if (field == MatchField.TITLE) text else "",
+        text = if (field == MatchField.TITLE || field == MatchField.GROUP) "" else text,
+        postedAt = now,
+        group = when {
+            field == MatchField.GROUP -> text
+            chatScope == ChatScope.GROUP -> "group"
+            else -> null
+        },
+        personId = personId,
+    )
+
     /** Records [n] as caught by this rule, keeping at most [maxSaved] entries. */
     fun catch(n: Notification, maxSaved: Int): Rule {
         val withBundle = if (type == RuleType.BUNDLE) copy(bundle = bundle.add(n.id)) else this

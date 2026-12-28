@@ -179,7 +179,9 @@ class RuleManager(
         return { counts[it.id] ?: 0 }
     }
 
-    private fun Rule.signature() = listOf(name, regex, field, packageName, invert, type)
+    private fun Rule.signature() = listOf(
+        name, regex, field, packageName, invert, type, debuzz, personId, chatScope, schedule, burst, deliveryTimes,
+    )
 
     companion object {
         const val RECENT_LIMIT = 500

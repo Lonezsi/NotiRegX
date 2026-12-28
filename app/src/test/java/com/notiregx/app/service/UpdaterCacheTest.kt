@@ -3,7 +3,11 @@ package com.notiregx.app.service
 import android.app.Application
 import android.content.pm.PackageInfo
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -41,6 +45,24 @@ class UpdaterCacheTest {
         assertFalse(apk.exists())
         assertNull(updater.state.value.error)
         assertEquals("v1.2.3", updater.state.value.latest)
+    }
+
+    @Test fun busyIsClearedWhenCheckIsCancelled() {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val updater = Updater(ctx, { true }, {
+            entered.countDown()
+            release.await(5, TimeUnit.SECONDS)
+            "{}".byteInputStream()
+        })
+        runBlocking {
+            val job = launch(Dispatchers.Default) { updater.check(force = true) }
+            entered.await(5, TimeUnit.SECONDS)
+            job.cancel()
+            release.countDown()
+            job.join()
+        }
+        assertFalse(updater.state.value.busy)
     }
 
     @Test fun leftoverApkIsGoneAfterInstallFails() {

@@ -308,14 +308,7 @@ fun RuleEditorScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
             if (testText.isNotEmpty() && regexError == null) {
-                val sample = Notification(
-                    id = 0,
-                    packageName = app?.packageName ?: "",
-                    appName = "",
-                    title = if (field == MatchField.TITLE) testText else "",
-                    text = if (field == MatchField.TITLE) "" else testText,
-                    postedAt = System.currentTimeMillis(),
-                )
+                val sample = draft.sample(testText, app?.packageName ?: "", System.currentTimeMillis())
                 val hit = draft.copy(enabled = true).matches(sample)
                 Text(
                     stringResource(if (hit) R.string.editor_test_match else R.string.editor_test_no_match),

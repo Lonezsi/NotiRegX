@@ -87,6 +87,7 @@ class Updater(
             prefs.edit().putLong(KEY_LAST_CHECKED, now).putBoolean(KEY_LAST_FAILED, error != null).apply()
             _state.value = _state.value.copy(busy = false, lastChecked = now, error = error)
         } finally {
+            if (_state.value.busy) _state.value = _state.value.copy(busy = false)
             lock.unlock()
         }
     }
