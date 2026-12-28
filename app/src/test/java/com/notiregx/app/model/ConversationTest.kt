@@ -220,6 +220,50 @@ class ConversationTest {
     }
 
     @Test
+    fun aLoneMessageWithADifferentStampIsNewNotAnEdit() {
+        val t = ConversationTracker()
+        t.seen(post(msg(1, "ok")))
+        // the notification was cleared; only the new message is posted, and it starts with the old text
+        expect(t.update("chat", post(msg(5, "ok call me, I'm at the hospital"))), fresh = listOf("ok call me, I'm at the hospital"))
+    }
+
+    @Test
+    fun aLoneRepeatWithALaterStampIsNew() {
+        val t = ConversationTracker()
+        t.seen(post(msg(1, "Hi"), msg(2, "Are you there?")))
+        expect(t.update("chat", post(msg(9, "Are you there?"))), fresh = listOf("Are you there?"))
+        // posted again unchanged: known now, and the app was not taken for one that restamps
+        expect(t.update("chat", post(msg(9, "Are you there?"))))
+    }
+
+    @Test
+    fun aDecisionIsNotInheritedByANewLoneMessage() {
+        val tracker = ConversationTracker()
+        val manager = RuleManager(listOf(Rule(id = "ok", name = "ok", regex = "^ok$", field = MatchField.TEXT, packageName = "com.facebook.orca")))
+        assertEquals(listOf(Action.HIDE), decide(tracker, manager, post(msg(1, "ok"))).first)
+        val (actions, remove) = decide(tracker, manager, post(msg(5, "ok call me, I'm at the hospital")))
+        assertEquals(listOf(Action.PASS), actions)
+        assertFalse(remove)
+    }
+
+    @Test
+    fun aLoneMessageWithALaterStampIsAlwaysNew() {
+        val random = kotlin.random.Random(42)
+        repeat(300) {
+            val old = "word${random.nextInt(50)} text"
+            val new = when (random.nextInt(3)) {
+                0 -> old
+                1 -> "$old and more ${random.nextInt(9)}"
+                else -> old.dropLast(1)
+            }
+            val oldTime = 1L + random.nextInt(1000)
+            val t = ConversationTracker()
+            t.seen(post(msg(oldTime, old)))
+            expect(t.update("chat", post(msg(oldTime + 1 + random.nextInt(1000), new))), fresh = listOf(new))
+        }
+    }
+
+    @Test
     fun ownRepliesInBetweenDoNotConfuseIt() {
         val t = ConversationTracker()
         t.seen(post(msg(1, "you there?"), msg(2, "yes", fromMe = true)))

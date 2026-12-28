@@ -54,7 +54,7 @@ class PeopleBook(initialPeople: List<Person> = emptyList(), initialLog: List<Per
     private val _people = MutableStateFlow(initialPeople)
     val people: StateFlow<List<Person>> = _people.asStateFlow()
 
-    private val _log = MutableStateFlow(initialLog)
+    private val _log = MutableStateFlow(uniqueIds(initialLog))
     /** Saved notifications, newest first. */
     val log: StateFlow<List<PersonEntry>> = _log.asStateFlow()
 
@@ -113,7 +113,8 @@ class PeopleBook(initialPeople: List<Person> = emptyList(), initialLog: List<Per
 
     /**
      * Adds already-known notifications (Recent log, rule histories) from [personId]'s usernames to
-     * their timeline, so it isn't empty when someone is just created. Skips ones already there.
+     * their timeline, so it isn't empty when someone is just created. Skips ones already there, by
+     * content or by id (an edited message keeps its id but not its text; the timeline needs unique ids).
      */
     fun backfill(personId: String, known: List<Notification>) {
         val person = _people.value.firstOrNull { it.id == personId } ?: return
@@ -121,10 +122,13 @@ class PeopleBook(initialPeople: List<Person> = emptyList(), initialLog: List<Per
         val keys = person.aliases.mapTo(HashSet()) { it.key }
         _log.update { log ->
             val have = log.filter { it.personId == personId }.mapTo(HashSet()) { it.notification.dedupeKey() }
+            val haveIds = log.mapTo(HashSet()) { it.notification.id }
             val found = known
                 .filter { Alias.keyOf(it.packageName, it.title) in keys }
                 .distinctBy { it.dedupeKey() }
                 .filter { it.dedupeKey() !in have }
+                .distinctBy { it.id }
+                .filter { it.id !in haveIds }
                 .map { PersonEntry(personId, it) }
             if (found.isEmpty()) log
             else (log + found).sortedByDescending { it.notification.postedAt }.take(MAX_TOTAL)
@@ -175,6 +179,7 @@ class PeopleBook(initialPeople: List<Person> = emptyList(), initialLog: List<Per
     fun tidyMarks(): Int {
         var changed = 0
         _log.update { log ->
+            val fresh = freshIds(log)
             log.flatMap { e ->
                 val text = e.notification.text
                 when {
@@ -187,7 +192,7 @@ class PeopleBook(initialPeople: List<Person> = emptyList(), initialLog: List<Per
                         // newest first: the new message, then the old one, unsent
                         listOf(
                             e.copy(editedFrom = null),
-                            e.copy(notification = e.notification.copy(text = e.editedFrom), editedFrom = null, deleted = true),
+                            e.copy(notification = e.notification.copy(id = fresh(), text = e.editedFrom), editedFrom = null, deleted = true),
                         )
                     }
                     else -> listOf(e)
@@ -207,6 +212,30 @@ class PeopleBook(initialPeople: List<Person> = emptyList(), initialLog: List<Per
     companion object {
         const val MAX_PER_PERSON = 2000
         const val MAX_TOTAL = 20000
+
+        /** Hands out ids below every one in [log] and below 1 (the rule manager's start), so they can't clash. */
+        private fun freshIds(log: List<PersonEntry>): () -> Long {
+            var next = minOf(0L, log.minOfOrNull { it.notification.id } ?: 0L)
+            return { --next }
+        }
+
+        /**
+         * The timeline's list is keyed by notification id, so ids must be unique. Of entries sharing
+         * an id (newest first) the first stays; a later one is an unsent half split off an edit and
+         * keeps a new id, anything else is a copy and goes.
+         */
+        private fun uniqueIds(log: List<PersonEntry>): List<PersonEntry> {
+            if (log.map { it.notification.id }.toSet().size == log.size) return log
+            val fresh = freshIds(log)
+            val seen = HashSet<Long>()
+            return log.mapNotNull { e ->
+                when {
+                    seen.add(e.notification.id) -> e
+                    e.deleted -> e.copy(notification = e.notification.copy(id = fresh()))
+                    else -> null
+                }
+            }
+        }
 
         /** The phone's own apps (battery, system UI, Samsung services): their notification titles aren't people. */
         fun isSystemApp(packageName: String): Boolean =

@@ -25,7 +25,9 @@ data class ChatMessage(
  *  - new at the bottom: new messages;
  *  - one gone and one from the same sender in its place: an edit. At the bottom it could also be
  *    the last message unsent and a new one sent, so there it's an edit only if the app kept the
- *    message's time or the text reads like a changed version of the old one ([looksEdited]);
+ *    message's time or the text reads like a changed version of the old one ([looksEdited]).
+ *    With nothing else lined up, only the same time makes an edit, and a lone identical message
+ *    with a later time is new;
  *  - a reaction that goes was taken back, and a line with no text can't be told apart: neither is
  *    an unsend;
  *  - gone with nothing in its place: unsent.
@@ -77,7 +79,13 @@ class ConversationTracker(private val maxConversations: Int = 300, initial: List
     fun update(key: String, messages: List<ChatMessage>): Update {
         val previous = conversations[key]
         val old = previous?.messages.orEmpty()
-        val pairs = align(old, messages)
+        var pairs = align(old, messages)
+        // A lone message that matches an old one but has a later time is the same line sent again
+        // after the notification was cleared, not a re-post: it's new, and says nothing about restamping.
+        if (pairs.size == 1 && messages.size == 1 && previous?.restamps != true) {
+            val before = old[pairs[0].first].time
+            if (before > 0 && messages[0].time > before) pairs = emptyList()
+        }
         // Learned from the messages that lined up: if any of them changed time, the app re-stamps.
         val restamps = previous?.restamps == true ||
             pairs.any { (o, n) -> old[o].time > 0 && messages[n].time > 0 && old[o].time != messages[n].time }
@@ -109,7 +117,8 @@ class ConversationTracker(private val maxConversations: Int = 300, initial: List
             for (before in gone) {
                 val match = came.firstOrNull { i ->
                     i !in taken && messages[i].notification.title == before.sender && !isPlaceholder(messages[i].notification.text) &&
-                        (!trailing || sameStamp(before, messages[i]) || looksEdited(before.text, messages[i].notification.text))
+                        (!trailing || sameStamp(before, messages[i]) ||
+                            (pairs.isNotEmpty() && looksEdited(before.text, messages[i].notification.text)))
                 }
                 if (match != null && before.notification != null) {
                     taken += match

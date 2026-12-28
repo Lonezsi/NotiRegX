@@ -144,5 +144,58 @@ class PeopleTest {
             log,
         )
         assertEquals(0, book.tidyMarks())
+        assertUniqueIds(book)
+    }
+
+    private fun assertUniqueIds(book: PeopleBook) {
+        val ids = book.log.value.map { it.notification.id }
+        assertEquals("ids: $ids", ids.size, ids.toSet().size)
+    }
+
+    private fun entry(id: Long, text: String, deleted: Boolean = false, editedFrom: String? = null, person: String = "p") =
+        PersonEntry(person, Notification(id, "com.facebook.orca", "Messenger", "Anna", text, postedAt = id), deleted, editedFrom)
+
+    @Test
+    fun anEditThenBackfillLeavesUniqueIds() {
+        val book = PeopleBook()
+        val anna = book.create("Anna", listOf(Alias("com.facebook.orca", "Messenger", "Anna")))
+        val original = Notification(7, "com.facebook.orca", "Messenger", "Anna", "helo", postedAt = 100)
+        book.record(original)
+        book.markEdited(original, "hello")
+        book.backfill(anna.id, listOf(original)) // Recent still holds the first version, same id
+        assertUniqueIds(book)
+        assertEquals(listOf(Pair("hello", "helo")), book.log.value.map { it.notification.text to it.editedFrom })
+    }
+
+    @Test
+    fun loadDropsDuplicateIdsButKeepsUnsentHalves() {
+        val book = PeopleBook(
+            listOf(Person(id = "p", name = "Anna")),
+            listOf(entry(5, "hello", editedFrom = "helo"), entry(5, "helo"), entry(4, "x"), entry(4, "y", deleted = true)),
+        )
+        assertUniqueIds(book)
+        assertEquals(listOf("hello", "x", "y"), book.log.value.map { it.notification.text })
+        assertTrue(book.log.value[2].deleted)
+        assertTrue(book.log.value[2].notification.id < 0)
+    }
+
+    @Test
+    fun idsStayUniqueWhateverTheLogHolds() {
+        val random = kotlin.random.Random(7)
+        repeat(300) {
+            val log = List(random.nextInt(13)) {
+                val id = 1L + random.nextInt(6)
+                val deleted = random.nextInt(3) == 0
+                entry(id, "t${random.nextInt(4)}", deleted = deleted, editedFrom = if (!deleted && random.nextBoolean()) "old" else null)
+            }
+            val book = PeopleBook(listOf(Person(id = "p", name = "Anna", aliases = listOf(Alias("com.facebook.orca", "Messenger", "Anna")))), log)
+            assertUniqueIds(book)
+            assertEquals(log.count { it.deleted }, book.log.value.count { it.deleted })
+            val first = book.log.value.firstOrNull()?.notification
+            if (first != null) book.markEdited(first, first.text + "!")
+            book.backfill("p", log.map { it.notification })
+            book.tidyMarks()
+            assertUniqueIds(book)
+        }
     }
 }
