@@ -15,9 +15,18 @@ import com.notiregx.app.R
  * companion device association; without one every call here fails with a SecurityException,
  * reported back as an error message.
  */
-class ChannelMuter(private val listener: NotificationListenerService, private val context: Context) {
+class ChannelMuter internal constructor(
+    private val context: Context,
+    private val getChannels: (String) -> List<NotificationChannel>?,
+    private val updateChannel: (String, NotificationChannel) -> Unit,
+) {
+    constructor(listener: NotificationListenerService, context: Context) : this(
+        context,
+        { pkg -> listener.getNotificationChannels(pkg, Process.myUserHandle()) },
+        { pkg, ch -> listener.updateNotificationChannel(pkg, Process.myUserHandle(), ch) },
+    )
+
     private val prefs = context.getSharedPreferences("muted_channels", Context.MODE_PRIVATE)
-    private val user = Process.myUserHandle()
 
     private data class Entry(val pkg: String, val channelId: String, val original: Int, val learned: Boolean)
 
@@ -41,7 +50,7 @@ class ChannelMuter(private val listener: NotificationListenerService, private va
     /** Silences one channel that an any-app rule caught something from. */
     fun learn(pkg: String, channelId: String): String? = guard {
         if (originalImportance(pkg, channelId) == null) {
-            channels(pkg).firstOrNull { it.id == channelId }?.let { mute(pkg, it, learned = true) }
+            channels(pkg).firstOrNull { it.id == channelId && it.importance >= NotificationManager.IMPORTANCE_DEFAULT }?.let { mute(pkg, it, learned = true) }
         }
     }
 
@@ -59,9 +68,10 @@ class ChannelMuter(private val listener: NotificationListenerService, private va
     private fun mute(pkg: String, channel: NotificationChannel, learned: Boolean) {
         // Keep the first recorded importance if the user turned the channel back up since.
         val original = originalEntry(pkg, channel.id)?.original ?: channel.importance
-        prefs.edit().putString(key(pkg, channel.id), "$original,$learned").commit()
         channel.importance = NotificationManager.IMPORTANCE_LOW
-        listener.updateNotificationChannel(pkg, user, channel)
+        updateChannel(pkg, channel)
+        // Only after the update worked: a failed mute must not look muted.
+        prefs.edit().putString(key(pkg, channel.id), "$original,$learned").commit()
     }
 
     private fun restore(e: Entry) {
@@ -70,7 +80,7 @@ class ChannelMuter(private val listener: NotificationListenerService, private va
             // Leave it alone if the user has changed it themselves since.
             if (channel != null && channel.importance == NotificationManager.IMPORTANCE_LOW) {
                 channel.importance = e.original
-                listener.updateNotificationChannel(e.pkg, user, channel)
+                updateChannel(e.pkg, channel)
             }
         } catch (ex: IllegalArgumentException) {
             // App uninstalled; nothing to restore.
@@ -80,7 +90,7 @@ class ChannelMuter(private val listener: NotificationListenerService, private va
 
     private fun channels(pkg: String): List<NotificationChannel> =
         try {
-            listener.getNotificationChannels(pkg, user)
+            getChannels(pkg) ?: emptyList()
         } catch (e: IllegalArgumentException) {
             emptyList()
         }

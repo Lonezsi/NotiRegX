@@ -38,7 +38,9 @@ class Alerter(private val context: Context) {
         )
     }
 
+    /** Does nothing for channels that were quiet to begin with: they must stay quiet. */
     fun alert(sbn: StatusBarNotification, n: Notification, originalImportance: Int) {
+        if (originalImportance < NotificationManager.IMPORTANCE_DEFAULT) return
         val channel = if (originalImportance >= NotificationManager.IMPORTANCE_HIGH) POPUP else SOUND
         val builder = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
