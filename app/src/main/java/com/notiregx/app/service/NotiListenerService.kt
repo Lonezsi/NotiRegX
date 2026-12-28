@@ -61,10 +61,8 @@ class NotiListenerService : NotificationListenerService() {
     internal var onCancel: (String) -> Unit = {}
 
     private var scope: CoroutineScope? = null
-    private var muter: ChannelMuter? = null
+    internal var muter: ChannelMuter? = null // internal for tests
     private var vibrationMuter: VibrationMuter? = null
-
-    private val muting get() = muter != null && app.companionLinked.value
 
     private var filterWatch: CoroutineScope? = null
 
@@ -170,7 +168,7 @@ class NotiListenerService : NotificationListenerService() {
         val alwaysAlert = decision.rule?.type == RuleType.ALERT
         if (alwaysAlert && needsBreakthrough(sbn, ranking, isUpdate = previous != null)) app.alerter.breakthrough(sbn, n)
         // An "Always alert" match already got its alert above; don't re-alert it a second time.
-        if (muting && !alwaysAlert) handleDebuzz(sbn, ranking, n, decision, isUpdate = previous != null)
+        if (!alwaysAlert) handleDebuzz(sbn, ranking, n, decision, isUpdate = previous != null)
     }
 
     /**
@@ -218,7 +216,7 @@ class NotiListenerService : NotificationListenerService() {
         val isUpdate = fresh.size < messages.count { !it.fromMe }
         alert?.let { if (needsBreakthrough(sbn, ranking, isUpdate)) app.alerter.breakthrough(sbn, it) }
         val (n, d) = lastPassing ?: lastCaught ?: return
-        if (muting && alert == null) handleDebuzz(sbn, ranking, n, d, isUpdate)
+        if (alert == null) handleDebuzz(sbn, ranking, n, d, isUpdate)
     }
 
     /** Uses the chat app's picture for a person who has no contact photo yet. */
@@ -321,6 +319,7 @@ class NotiListenerService : NotificationListenerService() {
     /**
      * Re-alerts let-through notifications from channels we silenced, and silences channels that
      * any-app de-buzz rules catch things from (the first one still alerts; later ones won't).
+     * Re-alerts go on without the companion link (muted channels stay muted); learning needs it.
      */
     private fun handleDebuzz(sbn: StatusBarNotification, ranking: Ranking?, n: Notification, decision: Decision, isUpdate: Boolean) {
         val muter = muter ?: return
@@ -335,7 +334,7 @@ class NotiListenerService : NotificationListenerService() {
             }
             val onlyOnce = sbn.notification.flags and android.app.Notification.FLAG_ONLY_ALERT_ONCE != 0
             if (!(isUpdate && onlyOnce)) app.alerter.alert(sbn, n, original)
-        } else if (decision.rule?.let { it.debuzz && it.packageName.isNullOrEmpty() } == true) {
+        } else if (app.companionLinked.value && decision.rule?.let { it.debuzz && it.packageName.isNullOrEmpty() } == true) {
             publish(muter.learn(sbn.packageName, channelId))
         }
     }

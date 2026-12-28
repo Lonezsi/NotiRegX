@@ -56,6 +56,40 @@ class RepeatNotificationTest {
 
     private val logged get() = app.ruleManager.recent.value.size
 
+    // De-buzz without the companion link: muted channels keep their re-alert, but nothing new is muted.
+    private fun muterWithChannel(): android.content.SharedPreferences {
+        val channel = android.app.NotificationChannel("c", "c", android.app.NotificationManager.IMPORTANCE_HIGH)
+        service.muter = ChannelMuter(service, { listOf(channel) }, { _, _ -> })
+        shadowOf(service.packageManager).apply {
+            installPackage(android.content.pm.PackageInfo().apply { packageName = pkg; applicationInfo = android.content.pm.ApplicationInfo().also { it.packageName = pkg } })
+            setApplicationIcon(pkg, android.graphics.drawable.ColorDrawable(0))
+        }
+        return service.getSharedPreferences("muted_channels", android.content.Context.MODE_PRIVATE)
+    }
+
+    @Test
+    fun learnedChannelStillReAlertsWithoutCompanionLink() {
+        val prefs = muterWithChannel()
+        prefs.edit().putString("$pkg\u0000c", "${android.app.NotificationManager.IMPORTANCE_HIGH},true").commit()
+        app.companionLinked.value = false
+        post(sbn(title = "Bell"))
+        val nm = service.getSystemService(android.app.NotificationManager::class.java)
+        assertEquals(listOf("alerts_popup"), shadowOf(nm).allNotifications.map { it.channelId })
+    }
+
+    @Test
+    fun noCompanionLinkLearnsNoChannels() {
+        val prefs = muterWithChannel()
+        prefs.edit().clear().commit()
+        app.ruleManager.save(Rule(name = "Buzz", regex = "Bell", debuzz = true))
+        app.companionLinked.value = false
+        post(sbn(title = "Bell"))
+        assertEquals(0, prefs.all.size)
+        app.companionLinked.value = true
+        post(sbn(title = "Bell", id = 2))
+        assertEquals(1, prefs.all.size)
+    }
+
     @Test
     fun caughtRepeatHoursLaterIsProcessedAgain() {
         val s = sbn()
