@@ -53,7 +53,7 @@ class RuleManager(
         maxOf(idFloor, (initialRules.flatMap { it.history } + initialRecent.map { it.notification }).maxOfOrNull { it.id } ?: 0L) + 1
     )
 
-    /** Recent arrival times per burst rule and app ("ruleId|package"), oldest first. */
+    /** Recent arrival times per burst rule and app ("ruleId|package"), in arrival order (a late one may be older). */
     private val arrivals = HashMap<String, ArrayDeque<Long>>()
 
     fun newNotificationId(): Long = nextId.getAndIncrement()
@@ -174,8 +174,10 @@ class RuleManager(
                 if (!rule.matches(n)) continue
                 val times = arrivals.getOrPut(rule.id + "|" + n.packageName) { ArrayDeque() }
                 times.addLast(n.postedAt)
-                times.removeAll { it <= n.postedAt - burst.windowMs || it > n.postedAt }
-                counts[rule.id] = times.size
+                counts[rule.id] = times.count { it > n.postedAt - burst.windowMs && it <= n.postedAt }
+                // A late message may be older than what's kept: prune by the newest stamp, never by this one.
+                val newest = times.max()
+                times.removeAll { it <= newest - burst.windowMs }
             }
         }
         return { counts[it.id] ?: 0 }

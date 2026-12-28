@@ -90,6 +90,33 @@ class TimingTest {
         assertEquals(listOf(Action.PASS, Action.PASS, Action.BUNDLE), actions)
         // A late message stamped well before them is alone in its own window.
         assertEquals(Action.PASS, m.process(n("late", 500_000L), maxSaved = 10).action)
+        // The late one doesn't forget the newer ones: the next arrival is still part of the burst.
+        assertEquals(Action.BUNDLE, m.process(n("next", 1_003_000L), maxSaved = 10).action)
+    }
+
+    @Test
+    fun burstCountMatchesAnOracleWhenMessagesComeLate() {
+        val windowMs = 60_000L
+        val r = kotlin.random.Random(42)
+        repeat(300) { case ->
+            val limit = 1 + r.nextInt(3)
+            val m = RuleManager(listOf(Rule(id = "b", name = "burst", type = RuleType.BUNDLE, burst = Burst(count = limit, windowMinutes = 1))))
+            val seen = ArrayList<Long>()
+            var newest = Long.MIN_VALUE
+            var clock = 1_000_000L
+            repeat(20) { i ->
+                val t = if (i > 0 && r.nextInt(5) == 0) maxOf(1L, newest - r.nextInt(120_000)) else {
+                    clock += 1 + r.nextInt(40_000)
+                    clock
+                }
+                // What counts: this arrival, plus earlier stamps in its window that are newer than the newest stamp's window start.
+                val count = 1 + seen.count { it > t - windowMs && it <= t && (newest == Long.MIN_VALUE || it > newest - windowMs) }
+                val expected = if (count > limit) Action.BUNDLE else Action.PASS
+                assertEquals("case $case arrival $i at $t", expected, m.process(n("m$case-$i", t), maxSaved = 10).action)
+                seen += t
+                newest = maxOf(newest, t)
+            }
+        }
     }
 
     @Test
