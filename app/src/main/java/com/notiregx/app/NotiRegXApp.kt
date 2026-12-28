@@ -103,11 +103,12 @@ class NotiRegXApp : Application() {
         super.onCreate()
         settings = Settings(this)
         storage = Storage(filesDir)
-        ruleManager = RuleManager(storage.loadRules(), storage.loadRecent())
+        val peopleLog = storage.loadPeopleLog()
+        ruleManager = RuleManager(storage.loadRules(), storage.loadRecent(), idFloor = peopleLog.maxOfOrNull { it.notification.id } ?: 0L)
         vibrationLog = VibrationLog(storage.loadVibrations())
         interactions = InteractionLog(storage.loadInteractions())
         senderStats = SenderStats(storage.loadSenders())
-        people = PeopleBook(storage.loadPeople(), storage.loadPeopleLog())
+        people = PeopleBook(storage.loadPeople(), peopleLog)
         // Once: undo edit and unsend marks that versions before 1.2.0 got wrong.
         val once = getSharedPreferences("migrations", MODE_PRIVATE)
         if (!once.getBoolean("tidy_marks_1", false)) {

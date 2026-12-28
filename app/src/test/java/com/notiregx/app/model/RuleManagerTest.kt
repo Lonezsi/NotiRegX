@@ -67,6 +67,14 @@ class RuleManagerTest {
     }
 
     @Test
+    fun newIdsStartAboveTheFloor() {
+        assertEquals(42L, RuleManager(idFloor = 41).newNotificationId())
+        val recent = listOf(LoggedNotification(Notification(100, "a", "a", "", "x", postedAt = 0), Action.PASS, null, true))
+        assertEquals(101L, RuleManager(emptyList(), recent, 41).newNotificationId())
+        assertEquals(1L, RuleManager().newNotificationId())
+    }
+
+    @Test
     fun noRulesPassesThrough() {
         val d = RuleManager.decide(emptyList(), notif("hi"))
         assertEquals(Action.PASS, d.action)

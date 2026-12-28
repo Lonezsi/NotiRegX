@@ -40,6 +40,8 @@ data class LoggedNotification(
 class RuleManager(
     initialRules: List<Rule> = emptyList(),
     initialRecent: List<LoggedNotification> = emptyList(),
+    /** Ids at or below this are taken elsewhere (the people log); new ids start above it. */
+    idFloor: Long = 0L,
 ) {
     private val _rules = MutableStateFlow(initialRules)
     val rules: StateFlow<List<Rule>> = _rules.asStateFlow()
@@ -48,7 +50,7 @@ class RuleManager(
     val recent: StateFlow<List<LoggedNotification>> = _recent.asStateFlow()
 
     private val nextId = AtomicLong(
-        ((initialRules.flatMap { it.history } + initialRecent.map { it.notification }).maxOfOrNull { it.id } ?: 0L) + 1
+        maxOf(idFloor, (initialRules.flatMap { it.history } + initialRecent.map { it.notification }).maxOfOrNull { it.id } ?: 0L) + 1
     )
 
     /** Recent arrival times per burst rule and app ("ruleId|package"), oldest first. */
