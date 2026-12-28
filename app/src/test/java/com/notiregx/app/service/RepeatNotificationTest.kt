@@ -144,6 +144,26 @@ class RepeatNotificationTest {
         assertEquals(1, cancelled.size)
     }
 
+    private fun chat(id: Int = 5): StatusBarNotification {
+        val sender = androidx.core.app.Person.Builder().setName("Door").build()
+        val me = androidx.core.app.Person.Builder().setName("Me").build()
+        val n = androidx.core.app.NotificationCompat.Builder(service, "c")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setStyle(androidx.core.app.NotificationCompat.MessagingStyle(me).addMessage("opened", 1000L, sender))
+            .build()
+        return StatusBarNotification(pkg, pkg, id, null, 1000, 1, 0, n, android.os.Process.myUserHandle(), clock)
+    }
+
+    @Test
+    fun pausedFilteringKeepsCaughtConversation() {
+        post(chat())
+        assertEquals(1, cancelled.size)
+        app.settings.setFilteringEnabled(false)
+        // The looper isn't idled: this is the repost path with nothing new in the conversation.
+        post(chat())
+        assertEquals(1, cancelled.size)
+    }
+
     @Test
     fun togglingFilteringForgetsEarlierDecisions() {
         app.settings.setFilteringEnabled(false)

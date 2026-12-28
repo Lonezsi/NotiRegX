@@ -138,7 +138,7 @@ class NotiListenerService : NotificationListenerService() {
 
         if (!app.reader.isFilterable(sbn)) return
         if (NotificationReader.isGroupSummary(sbn)) {
-            if (sbn.groupKey in handledGroups) removeOrphanedSummary(sbn.groupKey, exceptKey = null)
+            if (sbn.groupKey in handledGroups && app.settings.filteringEnabled.value) removeOrphanedSummary(sbn.groupKey, exceptKey = null)
             return
         }
 
@@ -205,7 +205,7 @@ class NotiListenerService : NotificationListenerService() {
             if (d.rule?.type == RuleType.ALERT) alert = n
         }
 
-        if (conversations.allFiltered(key)) {
+        if (conversations.allFiltered(key) && app.settings.filteringEnabled.value) {
             inShade.remove(key)
             remove(sbn)
         } else {
