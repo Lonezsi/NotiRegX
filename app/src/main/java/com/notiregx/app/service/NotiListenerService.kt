@@ -32,7 +32,10 @@ class NotiListenerService : NotificationListenerService() {
     private val audio by lazy { getSystemService(AudioManager::class.java) }
 
     /** Last content seen per notification key, so app updates with the same text aren't logged twice. */
-    private val lastSeen = lru<Pair<Int, Action>>(512)
+    private val lastSeen = lru<Seen>(512)
+
+    /** What we decided for a notification's content; after our own cancel it only counts until [expiresAt]. */
+    private class Seen(val signature: Int, val action: Action, var expiresAt: Long = Long.MAX_VALUE)
 
     /** Every key seen, filterable or not, to tell new notifications from updates. */
     private val seenKeys = lru<Unit>(1024)
@@ -53,11 +56,31 @@ class NotiListenerService : NotificationListenerService() {
     /** Per-message decisions for chat apps' conversation notifications. */
     private val conversations by lazy { ConversationTracker(initial = app.loadConversations()) }
 
+    /** Test seams: the clock, and a look at every key we cancel (cancelling does nothing while unbound). */
+    internal var now: () -> Long = System::currentTimeMillis
+    internal var onCancel: (String) -> Unit = {}
+
     private var scope: CoroutineScope? = null
     private var muter: ChannelMuter? = null
     private var vibrationMuter: VibrationMuter? = null
 
     private val muting get() = muter != null && app.companionLinked.value
+
+    private var filterWatch: CoroutineScope? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        // Pausing or resuming filtering makes every earlier decision stale.
+        filterWatch = MainScope().apply {
+            launch { app.settings.filteringEnabled.drop(1).collect { lastSeen.clear() } }
+        }
+    }
+
+    override fun onDestroy() {
+        filterWatch?.cancel()
+        filterWatch = null
+        super.onDestroy()
+    }
 
     override fun onListenerConnected() {
         super.onListenerConnected()
@@ -131,9 +154,10 @@ class NotiListenerService : NotificationListenerService() {
         val n = app.reader.read(sbn, app.ruleManager.newNotificationId())
             ?.let { it.copy(personId = app.people.personFor(it.packageName, it.title)?.id) } ?: return
         val signature = n.content.hashCode()
-        val previous = lastSeen[sbn.key]
-        if (previous != null && previous.first == signature) {
-            if (previous.second != Action.PASS) remove(sbn)
+        val previous = lastSeen[sbn.key]?.takeIf { it.expiresAt > now() }
+        if (previous == null) lastSeen.remove(sbn.key)
+        if (previous != null && previous.signature == signature) {
+            if (previous.action != Action.PASS && app.settings.filteringEnabled.value) remove(sbn)
             return
         }
 
@@ -141,7 +165,7 @@ class NotiListenerService : NotificationListenerService() {
         app.senderStats.record(n)
         app.people.record(n)
         val decision = app.ruleManager.process(n, app.settings.maxSaved.value, app.settings.filteringEnabled.value, app.friendRules())
-        lastSeen[sbn.key] = signature to decision.action
+        lastSeen[sbn.key] = Seen(signature, decision.action)
         if (decision.action != Action.PASS) remove(sbn) else inShade[sbn.key] = n
         val alwaysAlert = decision.rule?.type == RuleType.ALERT
         if (alwaysAlert && needsBreakthrough(sbn, ranking, isUpdate = previous != null)) app.alerter.breakthrough(sbn, n)
@@ -230,7 +254,7 @@ class NotiListenerService : NotificationListenerService() {
             val d = app.ruleManager.process(n, app.settings.maxSaved.value, true, app.friendRules())
             if (d.action == Action.PASS) continue
             inShade.remove(sbn.key)
-            lastSeen[sbn.key] = n.content.hashCode() to d.action
+            lastSeen[sbn.key] = Seen(n.content.hashCode(), d.action)
             remove(sbn)
         }
     }
@@ -240,10 +264,13 @@ class NotiListenerService : NotificationListenerService() {
      * Removals by the app itself or by NotiRegX say nothing about what the user wanted.
      */
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap?, reason: Int) {
+        // A notification that went away for any reason but our own cancel is decided afresh when
+        // it comes back; after our own cancel the decision only lasts a few seconds (see remove).
+        lastSeen[sbn.key]?.let { if (sbn.key !in removedKeys || it.expiresAt <= now()) lastSeen.remove(sbn.key) }
         // Conversations are kept even when their notification goes: apps often post the same
         // conversation again (with the old messages), and those shouldn't count as new or as
         // unsent. Lining the lists up handles a conversation that really starts over.
-        val n = inShade.remove(sbn.key) ?: return
+        val n =inShade.remove(sbn.key) ?: return
         val outcome = when (reason) {
             REASON_CLICK -> Outcome.OPENED
             REASON_CANCEL, REASON_CANCEL_ALL, REASON_GROUP_SUMMARY_CANCELED -> Outcome.DISMISSED
@@ -319,7 +346,10 @@ class NotiListenerService : NotificationListenerService() {
 
     private fun remove(sbn: StatusBarNotification) {
         removedKeys[sbn.key] = Unit
+        onCancel(sbn.key)
         cancelNotification(sbn.key)
+        // Apps often re-post right after a cancel; remember the decision for a few seconds only.
+        lastSeen[sbn.key]?.expiresAt = now() + OWN_CANCEL_MS
         handledGroups[sbn.groupKey] = Unit
         removeOrphanedSummary(sbn.groupKey, exceptKey = sbn.key)
     }
@@ -337,5 +367,10 @@ class NotiListenerService : NotificationListenerService() {
 
     private fun <V> lru(max: Int) = object : LinkedHashMap<String, V>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, V>?) = size > max
+    }
+
+    private companion object {
+        /** How long a decision stays valid after NotiRegX itself cancelled the notification. */
+        const val OWN_CANCEL_MS = 5_000L
     }
 }
