@@ -25,3 +25,7 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon testDebugUnitTest
+
+      - name: Name the failing tests
+        if: failure()
+        run: python3 .github/scripts/test_failures.py app/build/test-results

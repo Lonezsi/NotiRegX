@@ -58,6 +58,10 @@ jobs:
           # One retry: a 429 from Maven Central is usually gone a minute later.
           ./gradlew --no-daemon testDebugUnitTest assembleRelease || { sleep 60; ./gradlew --no-daemon testDebugUnitTest assembleRelease; }
 
+      - name: Name the failing tests
+        if: failure()
+        run: python3 .github/scripts/test_failures.py app/build/test-results
+
       - name: Check the signature
         run: |
           apk=app/build/outputs/apk/release/app-release.apk
